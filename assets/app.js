@@ -6,9 +6,12 @@
   const money=v=>new Intl.NumberFormat('pl-PL',{style:'currency',currency:'PLN'}).format(Number(v)||0);
   async function loadServices(){const r=await window.sb.from('services').select('id,name,price,duration_min,active').eq('active',true).order('name');if(r.error)throw r.error;state.services=r.data||[];$('#service').innerHTML='<option value="">Wybierz zabieg</option>';const select=$('#service');state.services.forEach(s=>select.appendChild(new Option(`${s.name} — ${money(s.price)}`,s.id)));applyRequestedService(select)}
   function applyRequestedService(select){
-    const requested=new URLSearchParams(location.search).get('usluga');
-    if(!requested)return;
-    const service=state.services.find(s=>s.id===requested);
+    const query=new URLSearchParams(location.search);
+    const requested=query.get('usluga'), name=clean(query.get('nazwa-uslugi'));
+    if(!requested&&!name)return;
+    const normalize=value=>clean(value).normalize('NFC').toLocaleLowerCase('pl-PL');
+    const matches=state.services.filter(s=>requested ? s.id===requested : normalize(s.name)===normalize(name));
+    const service=matches.length===1 ? matches[0] : null;
     if(service){select.value=service.id;return;}
     const note=document.createElement('p');
     note.id='service-request-note';
