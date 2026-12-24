@@ -4,7 +4,20 @@
   const $=s=>document.querySelector(s),clean=v=>String(v||'').trim();
   const dayKey=v=>{const d=new Date(v);return Number.isNaN(d.getTime())?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
   const money=v=>new Intl.NumberFormat('pl-PL',{style:'currency',currency:'PLN'}).format(Number(v)||0);
-  async function loadServices(){const r=await window.sb.from('services').select('id,name,price,duration_min,active').eq('active',true).order('name');if(r.error)throw r.error;state.services=r.data||[];$('#service').innerHTML='<option value="">Wybierz zabieg</option>';state.services.forEach(s=>$('#service').appendChild(new Option(`${s.name} — ${money(s.price)}`,s.id)))}
+  async function loadServices(){const r=await window.sb.from('services').select('id,name,price,duration_min,active').eq('active',true).order('name');if(r.error)throw r.error;state.services=r.data||[];$('#service').innerHTML='<option value="">Wybierz zabieg</option>';const select=$('#service');state.services.forEach(s=>select.appendChild(new Option(`${s.name} — ${money(s.price)}`,s.id)));applyRequestedService(select)}
+  function applyRequestedService(select){
+    const requested=new URLSearchParams(location.search).get('usluga');
+    if(!requested)return;
+    const service=state.services.find(s=>s.id===requested);
+    if(service){select.value=service.id;return;}
+    const note=document.createElement('p');
+    note.id='service-request-note';
+    note.textContent='Wybrany zabieg nie jest dostępny do rezerwacji online. Wybierz inny z listy.';
+    note.setAttribute('role','status');
+    select.setAttribute('aria-describedby',note.id);
+    select.after(note);
+    select.addEventListener('change',()=>{note.remove();select.removeAttribute('aria-describedby')},{once:true});
+  }
   async function loadSlots(){const now=Date.now(),r=await window.sb.from('slots').select('id,when,taken,allow_short_notice').eq('taken',false).gt('when',new Date(now).toISOString()).order('when');if(r.error)throw r.error;state.slots=(r.data||[]).filter(s=>s.allow_short_notice||new Date(s.when).getTime()>=now+LEAD_MS);mountCalendar();renderTimes()}
   function mountCalendar(){const enabled=[...new Set(state.slots.map(s=>dayKey(s.when)))],shortDays=new Set(state.slots.filter(s=>s.allow_short_notice&&new Date(s.when).getTime()<Date.now()+LEAD_MS).map(s=>dayKey(s.when)));if(window.__calendar)window.__calendar.destroy();window.__calendar=flatpickr('#date',{locale:'pl',dateFormat:'Y-m-d',minDate:'today',enable:enabled,onDayCreate:(_,__,___,el)=>{const key=dayKey(el.dateObj);if(shortDays.has(key))el.classList.add('short-notice');else if(enabled.includes(key))el.classList.add('free')},onChange:renderTimes})}
   function renderTimes(){const date=$('#date').value,select=$('#time');select.innerHTML='';const rows=state.slots.filter(s=>dayKey(s.when)===date);if(!date){select.appendChild(new Option('Wybierz datę…',''));select.disabled=true;return}if(!rows.length){select.appendChild(new Option('Brak wolnych godzin',''));select.disabled=true;return}select.appendChild(new Option('Wybierz godzinę…',''));rows.forEach(s=>{const exceptional=s.allow_short_notice&&new Date(s.when).getTime()<Date.now()+LEAD_MS;select.appendChild(new Option(`${new Date(s.when).toLocaleTimeString('pl-PL',{hour:'2-digit',minute:'2-digit'})}${exceptional?' — termin wyjątkowy':''}`,s.id))});select.disabled=false}
